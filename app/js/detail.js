@@ -406,11 +406,12 @@
 
   function play(i, startTime) {
     if (!cur || !episodeCount(cur)) { UI.toast('没有可播放的剧集'); return; }
-    /* cutAds: the probe found inserted ad breaks in this source, so the player loads its
-       playlists through the bridge's /adcut, which removes them */
+    /* cutAds: the player loads the playlists through the bridge's /adcut, which cuts inserted ad
+       breaks (or redirects to the original). Off only when the probe found nothing to cut; a
+       source that is not probed yet is left to the bridge. */
     var p = probes[cur.source];
     App.go('player', { result: cur, index: i, startTime: startTime || 0, query: query,
-      cutAds: !!(p && p.ad_cut_s > 0) });
+      cutAds: !p || p.ad_cut_s > 0 });
   }
 
   function resume() {

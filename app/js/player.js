@@ -5,6 +5,7 @@
   var OSD_TIMEOUT = 4000;
   var SAVE_INTERVAL = 10000;
   var SEEK_STEP = 10;
+  var SEEK_NOTE_MS = 800;
   /* webOS native HLS buffer depth (seconds) via the `mediaOption` JSON in the <source type> attribute
    * (LG mediaOption mechanism; bufferControl keys from webosose/g-media-pipeline PlayerTypes.h;
    * preBufferTime < 3 falls back to the default). null = platform default (plain <video src>).
@@ -23,6 +24,8 @@
   var saveTimer = null;
   var active = false;
   var seekHold = { timer: null, dir: 0 };
+  var seekNoteShown = false; /* the centre label is the "+10 秒" note of seekBy */
+  var seekNote = null;       /* timer that takes that note off again once the seek has landed */
   var osdFocus = false;    /* true while focus is in the episode strip */
   var lastSaved = { time: -1, index: -1 };
   /* 跳过片头片尾 (web: ArtPlayer settings, stored per source+id in /skip as seconds) */
@@ -32,7 +35,7 @@
   var outroDone = false;   /* outro auto-next fired for the current episode */
   var skipSaving = false;
   var plainFallback = false; /* true once the current episode was retried without mediaOption */
-  var cutAds = false;        /* this source has inserted ad breaks: load playlists through the bridge's /adcut */
+  var cutAds = false;        /* load playlists through the bridge's /adcut, which cuts inserted ad breaks */
   var cutFailed = false;     /* the cut playlist did not play: the rest of this session uses the original URLs */
 
   function $(id) { return UI.$(id); }
@@ -54,6 +57,8 @@
     UI.removeClass($('osd'), 'show');
   }
   function setState(msg) {
+    if (seekNote) { clearTimeout(seekNote); seekNote = null; }
+    seekNoteShown = false;
     var s = $('osd-state');
     s.textContent = msg || '';
     UI.toggleClass(s, 'show', !!msg);
@@ -382,6 +387,7 @@
     if (isFinite(dur) && dur > 0 && t > dur - 1) t = dur - 1;
     try { video.currentTime = t; } catch (e) { /* ignore */ }
     setState((delta > 0 ? '▶▶ +' : '◀◀ −') + Math.abs(delta) + ' 秒');
+    seekNoteShown = true;
     updateTime();
     showOsd(false);
   }
@@ -403,6 +409,12 @@
       maybeSkipIntro();
     }, false);
     video.addEventListener('playing', function () { setState(''); startSaveTimer(); }, false);
+    /* A seek inside the buffered range fires neither `waiting` nor `playing`, so the "+10 秒" note
+       has to be taken off here (a little later, so that it can be read). */
+    video.addEventListener('seeked', function () {
+      if (!seekNoteShown || seekNote) return;
+      seekNote = setTimeout(function () { setState(active && video.paused && !video.ended ? '已暂停' : ''); }, SEEK_NOTE_MS);
+    }, false);
     video.addEventListener('waiting', function () { setState('缓冲中…'); }, false);
     video.addEventListener('pause', function () {
       if (!active) return;
@@ -474,7 +486,9 @@
       result = params.result;
       query = params.query || '';
       index = params.index || 0;
-      cutAds = !!params.cutAds;
+      /* only a caller that knows there is nothing to cut (the detail page, from its probe) turns
+         this off; resuming from the home page comes without a probe and lets the bridge decide */
+      cutAds = params.cutAds !== false;
       cutFailed = false;
       renderTitle();
       renderEps();
