@@ -120,7 +120,7 @@ Not necessarily. A desktop browser is years ahead of the TV. The repository incl
 | `api-go/` | The bridge: a static Go binary (9 MB), 18 MB image, 8–16 MB RSS. Dockerfile and compose snippet included. |
 | `sim/` | The simulated-TV page shown in a desktop browser. |
 | `tools/` | `build_ipk.sh` for packaging, `gen_pinyin.py` for the pinyin table. |
-| `test/` | Headless walk-through scripts (`walk.js`, `walk-features.js`) that run without a TV. |
+| `test/` | Headless scripts that run without a TV: walk-throughs of the app (`walk.js`, `walk-features.js`) and a player check driven through the simulator's remote (`sim-player.js`). |
 
 ## License
 

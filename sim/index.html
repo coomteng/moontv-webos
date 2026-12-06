@@ -99,23 +99,27 @@
   }
   window.addEventListener('resize', fit); fit();
 
-  /* deliver a webOS-style keydown into the app document */
-  function send(code) {
-    if (code === 'exit') { frame.contentWindow.location.reload(); log('relaunch app'); return; }
+  /* deliver a webOS-style key event (type: 'keydown' or 'keyup') into the app document */
+  function send(code, type, repeat) {
     code = +code;
     var doc = frame.contentDocument; if (!doc) return;
     var ev;
-    try { ev = new frame.contentWindow.KeyboardEvent('keydown', { keyCode: code, which: code, bubbles: true, cancelable: true }); }
-    catch (e) { ev = doc.createEvent('Event'); ev.initEvent('keydown', true, true); }
+    try { ev = new frame.contentWindow.KeyboardEvent(type, { keyCode: code, which: code, repeat: !!repeat, bubbles: true, cancelable: true }); }
+    catch (e) { ev = doc.createEvent('Event'); ev.initEvent(type, true, true); }
     /* keyCode/which are read-only on real KeyboardEvent instances in modern Chrome; define them */
     try { Object.defineProperty(ev, 'keyCode', { get: function () { return code; } }); Object.defineProperty(ev, 'which', { get: function () { return code; } }); } catch (e2) {}
     (doc.activeElement || doc).dispatchEvent(ev);
   }
 
-  /* remote buttons */
+  /* remote buttons: one click is one short press. The key-up matters: the player keeps seeking
+     for as long as ◀/▶ is held, so a press without it never ends. */
   var buttons = document.querySelectorAll('#remote button.k');
   for (var i = 0; i < buttons.length; i++) {
-    buttons[i].addEventListener('click', function () { send(this.getAttribute('data-k')); });
+    buttons[i].addEventListener('click', function () {
+      var k = this.getAttribute('data-k');
+      if (k === 'exit') { frame.contentWindow.location.reload(); log('relaunch app'); return; }
+      send(k, 'keydown'); send(k, 'keyup');
+    });
   }
   function flash(code) {
     for (var j = 0; j < buttons.length; j++) if (buttons[j].getAttribute('data-k') === String(code)) {
@@ -132,9 +136,12 @@
     if (code === undefined && /^[a-zA-Z]$/.test(e.key)) code = e.key.toUpperCase().charCodeAt(0);
     if (code === undefined) return;
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') && e.target.ownerDocument === document) return;
-    e.preventDefault(); flash(code); send(code);
+    e.preventDefault();
+    if (e.type === 'keydown') flash(code);
+    send(code, e.type, e.repeat);
   }
   document.addEventListener('keydown', onKey);
+  document.addEventListener('keyup', onKey);
 
   function hook() {
     var w = frame.contentWindow, d = frame.contentDocument;
