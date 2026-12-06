@@ -137,6 +137,9 @@ var API = (function () {
     /* items: [{source, source_name, url}] -> same list + {ok, latency_ms, speed_kbps, resolution, error} */
     /* fresh=true makes the bridge drop its 15-min cache for these urls and measure again */
     probe: function (items, fresh) { return request('POST', '/probe', { items: items, fresh: !!fresh }, 60000); },
+    /* the same playlist with the source's inserted ad breaks cut (the bridge redirects to the
+       original when it finds nothing to cut) */
+    adcut: function (url) { return BASE + '/adcut?url=' + encodeURIComponent(url); },
     poster: poster
   };
 })();

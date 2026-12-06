@@ -59,8 +59,24 @@
     return (h || 300) * 1000 + Math.min(p.speed_kbps || 0, 50000);
   }
 
+  /* The bridge's verdict on ads for this episode (probe.ad_rank): 0 = inserted ad breaks are cut
+     (shown as 净), 1 = unknown, 2 = known to burn ads into the picture. A bridge that does not
+     send it (older than moontv-rs 643e083) leaves every source at 1. */
+  var AD_RANK_CLEAN = 0, AD_RANK_UNKNOWN = 1;
+  function adRank(s) {
+    var p = probes[s.source];
+    return (p && typeof p.ad_rank === 'number') ? p.ad_rank : AD_RANK_UNKNOWN;
+  }
+  function isClean(s) { return adRank(s) === AD_RANK_CLEAN; }
+
+  /* Order: sources that play before those that do not; then by ads (fewer first); then by
+     picture and speed; then by episode count. */
   function sortSources() {
     sources.sort(function (a, b) {
+      var playable = (score(b) >= 0 ? 1 : 0) - (score(a) >= 0 ? 1 : 0);
+      if (playable !== 0) return playable;
+      var ads = adRank(a) - adRank(b);
+      if (ads !== 0) return ads;
       var d = score(b) - score(a);
       if (d !== 0) return d;
       return episodeCount(b) - episodeCount(a);
@@ -110,7 +126,7 @@
       renderSources();
       renderActions();
       zones(focusWasSources ? 'sources' : (focusWasActions ? 'actions' : (zoneNow || 'episodes')));
-      if (fresh) UI.toast('测速完成，已按画质和速度重新排序');
+      if (fresh) UI.toast('测速完成，已按广告、画质和速度重新排序');
     }, function (err) {
       if (seq !== probeSeq) return;
       probing = false;
@@ -276,6 +292,12 @@
       var label = (s.source_name || s.source) + (episodeCount(s) > 1 ? ' · ' + episodeCount(s) + '集' : '');
       var p = probes[s.source];
       var c = UI.text('div', 'chip', label);
+      if (isClean(s)) {
+        var clean = document.createElement('span');
+        clean.className = 'clean';
+        clean.textContent = '净';
+        c.appendChild(clean);
+      }
       if (p) {
         done++;
         var q = document.createElement('span');
@@ -306,7 +328,7 @@
     var t = $('detail-sources-title');
     if (t) {
       t.textContent = '换源（' + sources.length + '）' +
-        (probing ? '  测速中…' : (done ? '  可用 ' + okCount + '/' + done + (sources.length > 1 ? '，已按画质和速度排序' : '') : '')) +
+        (probing ? '  测速中…' : (done ? '  可用 ' + okCount + '/' + done + (sources.length > 1 ? '，已按广告、画质和速度排序' : '') : '')) +
         (expanding ? '  正在查找其它源…' : '');
     }
   }
@@ -384,7 +406,11 @@
 
   function play(i, startTime) {
     if (!cur || !episodeCount(cur)) { UI.toast('没有可播放的剧集'); return; }
-    App.go('player', { result: cur, index: i, startTime: startTime || 0, query: query });
+    /* cutAds: the probe found inserted ad breaks in this source, so the player loads its
+       playlists through the bridge's /adcut, which removes them */
+    var p = probes[cur.source];
+    App.go('player', { result: cur, index: i, startTime: startTime || 0, query: query,
+      cutAds: !!(p && p.ad_cut_s > 0) });
   }
 
   function resume() {

@@ -100,6 +100,9 @@ img { -webkit-user-drag: none; }
 .chip.focus { border-color: #fad778; color: #fff; background: rgba(250,215,120,0.18); }
 .chip.disabled { opacity: 0.45; }
 .chip .quality { margin-left: 12px; font-size: 20px; color: #8f94a3; }
+/* 净: this source's inserted ad breaks are cut by the bridge */
+.chip .clean { display: inline-block; margin-left: 10px; padding: 0 9px; height: 30px; line-height: 30px;
+  border-radius: 6px; font-size: 20px; font-weight: bold; color: #fff; background: #2e9e4f; vertical-align: middle; }
 .chip.fast .quality { color: #7ed98a; }
 .chip.slow .quality { color: #e0a85a; }
 .chip.dead { opacity: 0.4; }

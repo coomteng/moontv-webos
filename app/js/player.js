@@ -32,6 +32,8 @@
   var outroDone = false;   /* outro auto-next fired for the current episode */
   var skipSaving = false;
   var plainFallback = false; /* true once the current episode was retried without mediaOption */
+  var cutAds = false;        /* this source has inserted ad breaks: load playlists through the bridge's /adcut */
+  var cutFailed = false;     /* the cut playlist did not play: the rest of this session uses the original URLs */
 
   function $(id) { return UI.$(id); }
 
@@ -248,11 +250,7 @@
     /* On the TV: native HLS via <video src>. In the desktop simulator, window.HLS_SHIM (hls.js
      * adapter injected by sim/index.html) attaches MSE playback instead. */
     plainFallback = false;
-    if (window.HLS_SHIM && window.HLS_SHIM.attach) {
-      window.HLS_SHIM.attach(video, result.episodes[i]);
-    } else {
-      attachNative(result.episodes[i], !BUFFER);
-    }
+    attach(episodeUrl(i));
     startPlay();
     if (osdFocus) { Nav.focusZone(0, index); }
     showOsd(false);
@@ -269,6 +267,31 @@
     var s;
     while ((s = video.querySelector('source'))) video.removeChild(s);
     video.removeAttribute('src');
+  }
+
+  /* What the player loads for episode i: the bridge's ad-cut playlist when the source has
+     inserted ads, else the source's own URL. */
+  function episodeUrl(i) {
+    var url = result.episodes[i];
+    return (cutAds && !cutFailed) ? API.adcut(url) : url;
+  }
+
+  function attach(url) {
+    if (window.HLS_SHIM && window.HLS_SHIM.attach) window.HLS_SHIM.attach(video, url);
+    else attachNative(url, !BUFFER);
+  }
+
+  /* The ad-cut playlist would not play (the bridge is down, or this TV's player rejects it):
+     go back to the source's own playlist, ads included, for the rest of this session. */
+  function retryUncut() {
+    if (!cutAds || cutFailed) return false;
+    cutFailed = true;
+    if (video.currentTime > 3) pendingSeek = video.currentTime; /* mid-stream failure: resume where we were */
+    plainFallback = false;
+    attach(episodeUrl(index));
+    startPlay();
+    UI.toast('去广告播放失败，已改用原始片源');
+    return true;
   }
 
   /* Native playback. plain=false: <source> with mediaOption (deeper buffer); plain=true: bare src. */
@@ -296,7 +319,7 @@
     if (plainFallback || window.HLS_SHIM) return false;
     plainFallback = true;
     if (video.currentTime > 3) pendingSeek = video.currentTime; /* mid-stream failure: resume where we were */
-    attachNative(result.episodes[index], true);
+    attachNative(episodeUrl(index), true);
     startPlay();
     return true;
   }
@@ -392,6 +415,7 @@
       if (!active) return;
       var code = video.error && video.error.code;
       if (video.querySelector('source') && retryPlain()) return;
+      if (retryUncut()) return;
       setState('播放失败（' + (result.source_name || result.source) + '，错误 ' + (code || '?') + '）\n按返回键退出，可在详情页换源');
       showOsd(true);
       stopSaveTimer();
@@ -450,6 +474,8 @@
       result = params.result;
       query = params.query || '';
       index = params.index || 0;
+      cutAds = !!params.cutAds;
+      cutFailed = false;
       renderTitle();
       renderEps();
       zones();
